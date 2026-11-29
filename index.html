@@ -2470,26 +2470,54 @@ function showGate(blob){
       <div style="font-size:34px; margin-bottom:6px">📊</div>
       <h2>2교시 수학 판매데이터</h2>
       <p class="desc">팀 대시보드입니다. 비밀번호를 입력하면 데이터가 이 브라우저 안에서 복호화됩니다.</p>
-      <input type="password" id="gatePw" placeholder="비밀번호" autofocus>
-      <button class="primary" id="gateBtn">열기</button>
+      <form id="gateForm" autocomplete="on">
+      <input type="text" name="username" autocomplete="username" value="${GATE_ID}" hidden>
+      <input type="password" name="password" id="gatePw" placeholder="비밀번호" autocomplete="current-password" autofocus>
+      <button class="primary" id="gateBtn" type="submit">열기</button>
+      </form>
       <p class="msg err" id="gateMsg"></p></div>`;
     document.body.appendChild(g);
+    let done=false;
     const tryPw=async(pw,silent)=>{
-      if(!pw) return;
+      if(!pw||done) return false;
       try{
         const st=await decryptBlob(blob,pw);
+        if(done) return true;
+        done=true;
         try{ sessionStorage.setItem('pc-team-pw',pw); }catch(e){}
+        if(!silent) rememberPw(pw);                 // 손으로 넣어 맞았을 때만 브라우저에 «저장할까요?»
         adoptState(st); g.remove(); resolve(true);
+        return true;
       }catch(e){
         if(!silent){ document.getElementById('gateMsg').textContent='비밀번호가 맞지 않습니다.'; }
+        return false;
       }
     };
-    g.querySelector('#gateBtn').addEventListener('click',()=>tryPw(g.querySelector('#gatePw').value));
-    g.querySelector('#gatePw').addEventListener('keydown',e=>{ if(e.key==='Enter') tryPw(g.querySelector('#gatePw').value); });
-    let saved=null;
-    try{ saved=sessionStorage.getItem('pc-team-pw'); }catch(e){}
-    if(saved) tryPw(saved,true);
+    g.querySelector('#gateForm').addEventListener('submit',e=>{ e.preventDefault(); tryPw(g.querySelector('#gatePw').value); });
+    (async()=>{
+      let saved=null;
+      try{ saved=sessionStorage.getItem('pc-team-pw'); }catch(e){}
+      if(saved && await tryPw(saved,true)) return;
+      const cred=await savedPw();                    // 브라우저에 저장된 비밀번호 → 자동으로 열기
+      if(cred) await tryPw(cred,true);               // 틀리면(비밀번호가 바뀌었으면) 창은 그대로 — 손으로 넣으면 새로 저장
+    })();
   });
+}
+/* 자동 로그인(2026-11-29) — 브라우저 비밀번호 저장(Credential Management API · Chrome·Edge).
+   지원 안 하는 브라우저는 입력칸 자동 채우기만 되고 «열기» 를 눌러야 한다. 비밀번호는 브라우저 비밀번호 관리자에만 있다. */
+const GATE_ID='2교시 수학 팀';
+async function savedPw(){
+  try{
+    if(!window.PasswordCredential||!navigator.credentials) return null;
+    const c=await navigator.credentials.get({password:true, mediation:'optional'});
+    return c&&c.type==='password'&&c.password ? c.password : null;
+  }catch(e){ return null; }
+}
+function rememberPw(pw){
+  try{
+    if(!window.PasswordCredential||!navigator.credentials) return;
+    navigator.credentials.store(new PasswordCredential({id:GATE_ID, password:pw, name:'2교시 수학 판매데이터'})).catch(()=>{});
+  }catch(e){}
 }
 
 /* ================= tabs & inputs ================= */
