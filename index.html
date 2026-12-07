@@ -990,6 +990,7 @@ function computeAll(){
     let o='etc';
     if(it&&it.own===t.price) o='own';
     else if(it&&it.rent===t.price) o='rent';
+    else if(it&&it.own-it.rent===t.price) o='own';   // 대여→소장 전환 차액 — 구매 1개 · 소장(2026-12-07 사용자)
     // qhl 판의 가격 상수 판정(14850·5850 소장 / 9900·3900 대여)은 뺐다 — qhm 은 3,900원 자료가 있어 소장이 대여로 잡힌다(2026-11-28 패널)
     opt[o].n++; opt[o].amount+=t.amount;
     if(t.price>t.amount){ discN++; discSum+=t.price-t.amount; }
@@ -1457,7 +1458,8 @@ function renderSig(A){
     const dBuy=A.prev?items.reduce((a,i)=>a+i.buyers-((pm.get(i.id)||{}).buyers||0),0):null;
     const names=new Set(items.map(i=>i.name)), nameMap=new Map(items.map(i=>[i.name,i]));
     const tx=A.txns.filter(t=>names.has(t.name));
-    const optOf=t=>{ const it=nameMap.get(t.name); return (it&&it.own===t.price)?'own':(it&&it.rent===t.price)?'rent':(t.price>=5000?'own':'rent'); };
+    const isConv=t=>{ const it=nameMap.get(t.name); return !!it&&it.own!==t.price&&it.rent!==t.price&&it.own-it.rent===t.price; };
+    const optOf=t=>{ const it=nameMap.get(t.name); return (it&&it.own===t.price)?'own':(it&&it.rent===t.price)?'rent':isConv(t)?'own':(t.price>=5000?'own':'rent'); };
     const own=tx.filter(t=>optOf(t)==='own').length, rent=tx.length-own;
     const net=tx.reduce((a,t)=>a+t.net,0), amount=tx.reduce((a,t)=>a+t.amount,0);
     const custs=[...new Set(tx.map(t=>t.cust))];
@@ -1531,7 +1533,7 @@ function renderSig(A){
       <div class="card"><h2>최근 거래 — 정산</h2><p class="desc">정산 내역의 ${esc(S.key)} 구매 최근 ${recent.length}건</p>
         ${recent.length?`<div class="tblwrap"><table><thead><tr><th>일시</th><th>상품</th><th>구매</th><th class="num">결제</th><th>고객</th></tr></thead>
           <tbody>${recent.map(t=>`<tr><td class="zero">${esc(t.dt.slice(5,16).replace('-','.'))}</td><td class="nm">${esc(shortName(t.name))}</td>
-            <td>${optOf(t)==='own'?'소장':'대여'}${t.price>t.amount?` <span class="chip">할인 ${won(t.price-t.amount)}</span>`:''}</td>
+            <td>${optOf(t)==='own'?'소장':'대여'}${isConv(t)?' <span class="chip">대여→소장 전환</span>':''}${t.price>t.amount?` <span class="chip">할인 ${won(t.price-t.amount)}</span>`:''}</td>
             <td class="num">${won(t.amount)}</td><td class="zero">${esc(t.cust)} · ${esc(A.segOf.get(t.cust)||'')}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">정산 내역에 아직 없습니다.</div>'}</div>
     </div>`;
     draw.push(()=>{
